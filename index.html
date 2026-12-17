@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kapston confirm-partner prototype</title>
+<meta name="claude:search" content="Working prototype of a home-services app flow where a customer confirms their service partner has arrived when the partner's selfie or location check fails. Customer app, partner app and an admin audit panel run side by side in one window and update each other live. Red and white mobile app screens with a staff dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#EFEAE6,#17181B);--ink:light-dark(#1A1A1A,#F1EFEC);--mut:light-dark(#5E5A57,#B4AFAA);--pan:light-dark(#FFFFFF,#222429);--line:light-dark(#E4DFDB,#33363C);--red:#CD2729}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed}
+:focus-visible{outline:3px solid #1F6FEB;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:50;background:var(--pan);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 20px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:16px}
+.logo{width:32px;height:32px;border-radius:9px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800}
+.vt{display:flex;background:light-dark(#F2EEEB,#2C2E34);border-radius:12px;padding:4px}
+.vt button{border:0;background:none;color:var(--ink);padding:8px 16px;border-radius:9px;font-weight:700;min-height:38px}
+.vt button[aria-pressed=true]{background:var(--red);color:#fff}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-left:auto}
+.ctl label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);font-weight:600}
+.ctl select{height:38px;border-radius:9px;border:1px solid var(--line);background:var(--pan);color:var(--ink);padding:0 8px;font-size:14px}
+.tb{height:38px;border-radius:9px;border:1.5px solid var(--red);background:var(--pan);color:var(--red);font-weight:700;padding:0 12px;font-size:13px}
+.tb.dk{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+</style>
+<header class="top">
+  <div class="brand"><div class="logo">K</div>Kapston · Confirm-partner prototype</div>
+  <div class="vt" role="group" aria-label="View">
+    <button data-a="view" data-v="apps" id="vt-apps">Customer + Partner apps</button>
+    <button data-a="view" data-v="admin" id="vt-admin">Admin panel</button>
+  </div>
+  <div class="ctl">
+    <label for="sel-selfie">Selfie result
+      <select id="sel-selfie" data-i="selfieMatch"><option value="nocapture">Camera not capturing (device issue)</option><option value="match">Face matches</option><option value="nomatch">Face doesn't match</option></select></label>
+    <label for="sel-dist">Partner GPS distance
+      <select id="sel-dist" data-i="dist"><option value="nogps">GPS not capturing (device issue)</option><option value="40">40 m (inside)</option><option value="320">320 m (GPS drift)</option><option value="850">850 m (nearby tower)</option><option value="1400">1.4 km (far)</option></select></label>
+    <button class="tb" data-a="skip">Skip 2 min</button>
+    <button class="tb dk" data-a="reset">Reset demo</button>
+  </div>
+</header>
+
+<style>
+.apps{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;align-items:flex-start;padding:22px 20px 40px}
+.col{display:flex;flex-direction:column;gap:10px;align-items:center}
+.cap{font-size:13px;font-weight:700;color:var(--mut)}
+.ph{position:relative;width:370px;height:760px;border-radius:44px;overflow:hidden;background:#FCFCFC;color:#1A1A1A;box-shadow:0 0 0 9px #16171A,0 24px 50px rgba(0,0,0,.28);color-scheme:light;flex:none}
+.logp{width:340px;height:760px;background:var(--pan);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.logp h2{margin:0;font-size:15px}
+.loglist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.le{border-radius:12px;padding:9px 11px;background:light-dark(#F5F3F1,#2A2C31);font-size:12.5px}
+.le b{display:block;font-size:13px}
+.le.k-flag{background:light-dark(#FCE9EB,#4A1E22)}.le.k-ok{background:light-dark(#E6F6EB,#1C3A27)}
+.le small{color:var(--mut)}
+.hint{font-size:12.5px;color:var(--mut);line-height:1.5;border-top:1px solid var(--line);padding-top:10px}
+</style>
+<main id="apps" class="apps">
+  <div class="col"><div class="cap">Customer app · Booking KAP45112</div><div class="ph" id="cust"><div class="scr" id="cust-s"></div><div id="cust-o"></div></div></div>
+  <div class="col"><div class="cap">Partner app · Job KAP45112</div><div class="ph" id="part"><div class="scr" id="part-s"></div><div id="part-o"></div></div></div>
+  <div class="col"><div class="cap">Live audit log</div>
+    <section class="logp" aria-label="Live audit log">
+      <h2>Booking KAP45112</h2>
+      <div class="loglist" id="log" data-keep></div>
+      <div class="hint">Try it: partner taps “I've arrived” → location check, then selfie → a check fails → customer taps the push and confirms the partner → partner enters start OTP 9865 → completes with OTP 4721.</div>
+    </section>
+  </div>
+</main>
+
+<style>
+/* phone internals: always the light app design */
+.ph .hd{background:#CD2729;color:#fff;border-radius:0 0 24px 24px;padding:46px 18px 18px;display:flex;align-items:center;gap:12px;flex:none}
+.ph .hd h1{margin:0;font-size:20px;font-weight:700;flex:1}
+.ib{width:40px;height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.2);color:#fff;display:grid;place-items:center;flex:none;position:relative}
+.badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#fff;color:#CD2729;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column}
+.ct{flex:1;overflow-y:auto;padding:14px 14px 24px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.ct::-webkit-scrollbar{display:none}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 22px rgba(0,0,0,.06);padding:16px;display:flex;flex-direction:column;gap:10px}
+.chip{align-self:flex-start;font-size:11.5px;font-weight:700;padding:4px 11px;border-radius:20px}
+.c-green{background:#DDF5E4;color:#157A3C}.c-blue{background:#EBF0F6;color:#2F5B9A}.c-red{background:#FCE9EB;color:#B01F22}.c-amber{background:#FFF1D6;color:#7A4A00}.c-grey{background:#EFEFEF;color:#444}
+.pill{background:#F2F2F2;border-radius:12px;padding:10px;text-align:center;font-size:14.5px;color:#333}
+.otp{background:#FCE9EB;border-radius:12px;padding:10px;text-align:center;font-size:14.5px;color:#333}
+.kv{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#666}.kv b{color:#1A1A1A}
+.btn{height:50px;border:0;border-radius:12px;background:#CD2729;color:#fff;font-weight:700;font-size:15.5px;width:100%;padding:0 12px}
+.btn:disabled{background:#E7A4A6}
+.btn2{height:48px;border:1.5px solid #CD2729;border-radius:12px;background:#fff;color:#CD2729;font-weight:700;font-size:15px;width:100%;padding:0 12px}
+.btn2:disabled{opacity:.5}
+.lnk{border:0;background:none;color:#CD2729;font-weight:700;font-size:14px;padding:8px}
+.row{display:flex;gap:10px;align-items:center}
+.sp{justify-content:space-between}
+.mut{color:#666;font-size:13px}
+.ttl{font-size:16px;font-weight:700;line-height:1.3}
+.ic60{width:56px;height:56px;border-radius:12px;background:#FCE9EB;display:grid;place-items:center;flex:none;color:#CD2729}
+.av{width:46px;height:46px;border-radius:12px;background:#2B2F3A;color:#fff;display:grid;place-items:center;font-weight:700;flex:none;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.fld{height:52px;border-radius:12px;border:1.5px solid #E2E2E2;padding:0 14px;font-size:16px;width:100%;background:#fff;color:#1A1A1A}
+.fld:focus{border-color:#CD2729;outline:0}
+.otpf{letter-spacing:.5em;font-size:22px;text-align:center}
+.alert{background:#FCE9EB;border:1px solid #F4B9BD;border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;color:#1A1A1A}
+.ok{background:#DDF5E4;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;color:#157A3C;font-weight:700;font-size:14px}
+.risk{font-size:12.5px;line-height:1.5;color:#7A4A00;background:#FFF4E0;border-radius:10px;padding:8px 10px}
+.note{font-size:13px;line-height:1.5;color:#555}
+.tabs{display:flex;gap:4px;padding:14px 12px 0;overflow-x:auto;scrollbar-width:none;flex:none}
+.tabs button{border:1.5px solid transparent;background:none;border-radius:20px;padding:7px 12px;font-size:13.5px;color:#555;white-space:nowrap}
+.tabs button[aria-pressed=true]{border-color:#CD2729;color:#CD2729;font-weight:700}
+.nav{flex:none;display:flex;background:#fff;border-top:1px solid #EEE;padding:6px 6px 18px}
+.nav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:#777;padding:6px 0;min-height:48px}
+.nav button[aria-current=page]{color:#CD2729;font-weight:700}
+.push{position:absolute;top:10px;left:8px;right:8px;z-index:20;border:0;text-align:left;border-radius:22px;background:rgba(250,244,243,.97);box-shadow:0 12px 30px rgba(0,0,0,.28);padding:12px 14px;display:flex;flex-direction:column;gap:4px;color:#1A1A1A}
+.push.anim{animation:pin .35s ease-out}
+@keyframes pin{from{transform:translateY(-20px);opacity:0}}
+.push .k{width:20px;height:20px;border-radius:6px;background:#CD2729;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center}
+.toast{position:absolute;left:20px;right:20px;bottom:86px;z-index:30;background:#1A1A1A;color:#fff;border-radius:14px;padding:11px 14px;font-size:13.5px;text-align:center}
+.ov{position:absolute;inset:0;z-index:25;background:rgba(70,12,14,.6);display:flex;flex-direction:column;justify-content:flex-end}
+.ov .x{align-self:flex-end;margin:0 16px 12px;width:42px;height:42px;border:0;background:none;color:#fff;display:grid;place-items:center}
+.sheet{background:#fff;border-radius:26px 26px 0 0;padding:20px 18px 26px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto}
+.sheet.anim{animation:sup .28s ease-out}
+@keyframes sup{from{transform:translateY(40px)}}
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.45;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:#CD2729;margin:0;flex:none}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{border:0;background:#fff;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.06);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#333;min-height:84px}
+.tile span{width:38px;height:38px;border-radius:10px;background:#FCE9EB;color:#CD2729;display:grid;place-items:center}
+.stat{background:#FCE9EB;border-radius:14px;padding:12px}
+.stat div:first-child{font-size:12.5px;color:#555}.stat div:last-child{font-size:24px;font-weight:800}
+.sec{display:flex;align-items:center;justify-content:space-between}
+.sec h2{margin:0;font-size:18px;font-weight:800;border-left:4px solid #CD2729;padding-left:9px}
+.li{border:0;background:#fff;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.05);padding:14px;display:flex;gap:12px;align-items:center;text-align:left;width:100%;color:#1A1A1A;font-size:14.5px}
+.li .ico{width:36px;height:36px;border-radius:10px;background:#FCE9EB;color:#CD2729;display:grid;place-items:center;flex:none}
+.nt{display:flex;gap:12px;padding:12px 2px;border-bottom:1px solid #EEE;text-align:left;border-left:0;border-right:0;border-top:0;background:none;width:100%;color:#1A1A1A}
+.cam{width:220px;height:220px;border-radius:50%;margin:8px auto;background:#2B2F3A;display:grid;place-items:center;overflow:hidden;border:5px solid #FCE9EB;color:#fff}
+.cam img{width:100%;height:100%;object-fit:cover}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid #FCE9EB;border-top-color:#CD2729;animation:sp .9s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ckrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #F0F0F0}
+.ckrow:last-child{border-bottom:0}
+.scale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.scale button{height:36px;border-radius:50%;border:1px solid #DDD;background:#fff;font-size:13px;color:#333;padding:0}
+.scale button[aria-pressed=true]{background:#CD2729;color:#fff;border-color:#CD2729}
+.camov{position:absolute;inset:0;z-index:26;background:#0B0B0D;color:#fff;display:flex;flex-direction:column}
+.camov .vf{flex:1;position:relative;display:grid;place-items:center;overflow:hidden;background:#1C1D21}
+.camov .vf img,.camov .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.camov .oval{position:absolute;left:50%;top:44%;width:210px;height:270px;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.camov .bar{display:flex;align-items:center;justify-content:center;gap:40px;padding:20px 0 34px;background:#0B0B0D}
+.shut{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#CD2729;box-shadow:inset 0 0 0 4px #0B0B0D}
+.camov .msg{position:relative;z-index:2;text-align:center;padding:0 30px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.todo{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 0;cursor:pointer}
+.todo input{width:20px;height:20px;accent-color:#CD2729}
+</style>
+
+<style>
+.adm{display:flex;min-height:calc(100vh - 60px);background:#F9FAFB;color:#111827;font-family:Inter,system-ui,sans-serif;color-scheme:light;flex-wrap:wrap}
+.asb{flex:0 0 224px;background:#fff;border-right:1px solid #E5E7EB;display:flex;flex-direction:column}
+.asb .lg{padding:16px 18px;border-bottom:1px solid #E5E7EB;text-align:center}.asb .lg b{color:#B3261E;font-size:17px;display:block}.asb .lg small{font-size:9.5px;letter-spacing:.08em;color:#4B5563}
+.asb nav{padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+.asb nav button{border:0;background:none;text-align:left;padding:10px 12px;border-radius:10px;font-size:14px;color:#374151;display:flex;gap:10px;align-items:center}
+.asb nav .on{background:#B3261E;color:#fff}.asb nav .grp{background:#FCEEEE;color:#B3261E}.asb nav .sub{padding-left:28px;font-size:13.5px}
+.amn{flex:999 1 600px;min-width:0;display:flex;flex-direction:column}
+.atop{height:56px;background:#fff;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:0 22px;font-size:13px}
+.atop .u{display:flex;gap:8px;align-items:center}.atop .u i{width:30px;height:30px;border-radius:50%;background:#B3261E;color:#fff;display:grid;place-items:center;font-style:normal;font-weight:700}
+.apg{padding:22px 24px 48px;display:flex;flex-direction:column;gap:18px;max-width:1180px}
+.apg h1{margin:0;font-size:22px;font-weight:500}.apg .sub{color:#6B7280;font-size:14px;margin-top:2px}
+.acard{background:#fff;border:1px solid #E5E7EB;border-radius:16px;padding:18px 18px}
+.acard>h3{margin:0 0 14px;font-size:15px;font-weight:600}.acard>p.d{margin:-10px 0 14px;color:#6B7280;font-size:13px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px 18px}
+.agrid label{display:block;font-size:13px;color:#6B7280}.agrid p{margin:4px 0 0;font-weight:500;font-size:15px;overflow-wrap:anywhere}
+.red{color:#B3261E}.grn{color:#15803D}
+.pill2{display:inline-block;border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:500}
+.p-g{background:#DCFCE7;color:#166534}.p-b{background:#DBEAFE;color:#1E40AF}.p-r{background:#FEE2E2;color:#991B1B}.p-y{background:#FEF3C7;color:#92400E}.p-n{background:#F3F4F6;color:#374151}
+.blk{border-top:1px solid #E5E7EB;margin-top:18px;padding-top:16px}.blk h4{margin:0 0 12px;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center}
+.nw{font-size:10px;font-weight:700;color:#fff;background:#2563EB;border-radius:6px;padding:1px 6px;vertical-align:middle;margin-left:4px}
+.atbl{border:1px solid #E5E7EB;border-radius:12px;overflow:auto}
+.atbl table{border-collapse:separate;border-spacing:0;width:100%;min-width:640px}
+.atbl th{background:#F9FAFB;color:#374151;font-weight:500;font-size:13px;text-align:left;padding:12px;border-bottom:1px solid #E5E7EB;white-space:nowrap}
+.atbl td{font-size:13.5px;padding:11px 12px;border-bottom:1px solid #F3F4F6;vertical-align:top}
+.atbl tbody tr:last-child td{border-bottom:0}
+.atbl .mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:nowrap}
+.aempty{color:#9CA3AF;text-align:center;padding:22px}
+.abtn{height:38px;border-radius:8px;border:1px solid #D1D5DB;background:#fff;color:#111827;font-size:13.5px;padding:0 14px}
+.abtn.r{background:#B3261E;border-color:#B3261E;color:#fff}
+.lnk2{color:#B3261E;font-weight:500;border:0;background:none;padding:0;font-size:13.5px;text-decoration:none}
+.flagbox{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:12px}
+</style>
+<section id="admin" class="adm" hidden></section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const I = {
+  back:'<path d="M15 18l-6-6 6-6"/>', help:'<path d="M4 5h16v11H9l-5 4z"/><path d="M10 9a2 2 0 113 1.7c-.6.4-1 .8-1 1.3M12 14h.01"/>',
+  bell:'<path d="M6 16V11a6 6 0 1112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>', home:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', user:'<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>', check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/>',
+  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>', msg:'<path d="M4 5h16v11H9l-5 4z"/>',
+  pin:'<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', clean:'<path d="M4 20h16M6 20V9h12v11M9 9V5h6v4M10 13h4"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/>',
+  bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', drop:'<path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/>', scis:'<circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8 8l12 10M8 16L20 6"/>',
+  fan:'<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 5-4 7zM14 12c4 0 7 1 7 4s-5 2-7-4zM12 14c0 4-1 7-4 7s-2-5 4-7zM10 12c-4 0-7-1-7-4s5-2 7 4z"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>', loc:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  logout:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
+};
+const ic = (n, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+const hhmm = t => new Date(t).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', hour12:true});
+const hms = t => new Date(t).toLocaleTimeString('en-GB');
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.round(s/60) + ' min ago' : Math.round(s/3600) + ' h ago'; };
+const mmss = s => Math.floor(s/60) + ':' + String(s % 60).padStart(2, '0');
+const distLabel = m => m == null ? 'No GPS fix' : m >= 1000 ? (m/1000).toFixed(1) + ' km' : m + ' m';
+const device = () => { const u = navigator.userAgent; return /iPhone|iPad/.test(u) ? 'iPhone · app 4.2.0' : /Android/.test(u) ? 'Android · app 4.2.0' : 'Web preview · app 4.2.0'; };
+const START_OTP = '9865', END_OTP = '4721';
+
+const DAY = 864e5, now0 = Date.now();
+const SEED = [
+  {id:'KAP45098', check:'Geo', svc:'Bathroom Cleaning · Kondapur', partner:'Vikram Singh', customer:'Samantha Lee', m:1380, device:'Pixel 8 · app 4.2.0', at:now0-50*60e3, secs:41, flags:['dist']},
+  {id:'KAP45077', check:'Selfie', svc:'AC Maintenance · Madhapur', partner:'Imran Shaikh', customer:'John Doe', m:60, device:'iPhone 13 · app 4.1.9', at:now0-75*60e3, secs:55, flags:['cap']},
+  {id:'KAP45061', check:'Geo', svc:'Electrician · Hitech City', partner:'Suresh Reddy', customer:'Priya Nair', m:840, device:'OnePlus 11 · app 4.2.0', at:now0-2*3600e3, secs:38, flags:[]},
+  {id:'KAP45040', check:'Geo', svc:'Salon for Women · Jubilee Hills', partner:'Anita Verma', customer:'Meera Iyer', m:1120, device:'iPhone 14 · app 4.2.0', at:now0-3*3600e3, secs:72, flags:['dist','pair']},
+  {id:'KAP44987', check:'Geo', svc:'Kitchen Cleaning · Kukatpally', partner:'Imran Shaikh', customer:'John Doe', m:410, device:'iPhone 13 · app 4.1.9', at:now0-DAY, secs:47, flags:['cap','pair']},
+  {id:'KAP44952', check:'Selfie', svc:'Sofa Cleaning · Manikonda', partner:'Rajesh Kumar', customer:'Arjun Kumar', m:35, device:'Galaxy S23 · app 4.2.0', at:now0-DAY-4*3600e3, secs:33, flags:[]},
+  {id:'KAP44910', check:'Geo', svc:'Plumbing · Miyapur', partner:'Vikram Singh', customer:'Samantha Lee', m:290, device:'Pixel 8 · app 4.2.0', at:now0-2*DAY, secs:29, flags:['pair']}
+];
+const PARTNERS0 = {'Rajesh Kumar':{n:1, cx:false}, 'Imran Shaikh':{n:3, cx:false}, 'Vikram Singh':{n:2, cx:false}, 'Anita Verma':{n:1, cx:false}, 'Suresh Reddy':{n:1, cx:false}};
+
+const fresh = () => ({
+  v:5, view:'apps', selfieMatch:'nocapture', dist:'nogps',
+  cfg:{geo:150, outer:1000, cap:3, remind:120},
+  c:{scr:'details', phone:'', otp:'', tab:'upcoming', sheet:null, agree:false, push:null, toast:'', hi:false, rating:0, rated:false, notifOn:true},
+  p:{scr:'job', phone:'', otp:'', selfieImg:'', selfieState:'idle', tries:0, geoState:'idle', startOtp:'', endOtp:'', endSheet:false, todo:[false,false,false,false], toast:'', push:null},
+  job:{stage:'confirmed', selfie:'pending', geo:'pending', selfieBy:'', geoBy:'', selfieAt:0, geoAt:0, blockedAt:0, startedAt:0, doneAt:0, notifiedAt:0, remindedAt:0, escalated:false, ticket:'', counted:false},
+  partners:JSON.parse(JSON.stringify(PARTNERS0)), pairCount:0,
+  live:[], log:[], notifs:[{t:now0-3*3600e3, title:'Booking confirmed', body:'Kitchen Cleaning, Chimney Cleaning is scheduled for today at 9:00 AM.', go:'details'}],
+  adm:{page:'detail', reviewed:{}}, nlog:[]
+});
+let S;
+try { const raw = localStorage.getItem('kap-proto-v5'); S = raw ? JSON.parse(raw) : fresh(); if (!S || S.v !== 5) S = fresh(); } catch (e) { S = fresh(); }
+const save = () => { try { const c = JSON.parse(JSON.stringify(S)); c.p.selfieImg = ''; c.p.cam = null; localStorage.setItem('kap-proto-v5', JSON.stringify(c)); } catch (e) {} };
+
+/* ---------- domain logic ---------- */
+const distM = () => S.dist === 'nogps' ? null : +S.dist;
+const geoFails = () => distM() == null || distM() > S.cfg.geo;
+const noCam = () => S.selfieMatch === 'nocapture';
+const geoWhyLong = () => distM() == null ? "Couldn't get your location: GPS isn't responding on this device" : `You're ${distLabel(distM())} from the booking location`;
+const selfieWhyLong = () => noCam() ? "Camera couldn't capture your selfie" : "Face didn't match your profile photo";
+const geoShort = () => distM() == null ? 'Location not captured (device issue)' : `Location check failed (${distLabel(distM())} away)`;
+const selfieShort = () => noCam() ? 'Selfie not captured (device issue)' : 'Selfie check failed';
+const R = () => S.partners['Rajesh Kumar'];
+const failing = () => { const f = []; if (S.job.selfie === 'fail') f.push('selfie'); if (S.job.geo === 'fail') f.push('geo'); return f; };
+const canStart = () => S.job.selfie !== 'pending' && S.job.geo !== 'pending' && failing().length === 0;
+const log = (actor, title, detail, kind = '') => S.log.push({t:Date.now(), actor, title, detail, kind});
+let toastT = {};
+const toast = (side, text) => { S[side].toast = text; clearTimeout(toastT[side]); toastT[side] = setTimeout(() => { S[side].toast = ''; render(); }, 2800); };
+const notify = (title, body, go) => S.notifs.push({t:Date.now(), title, body, go, unread:true});
+let pushT = {};
+const push = (side, title, body, go) => { S.nlog.push({t:Date.now(), to:side === 'c' ? 'Customer' : 'Partner', ch:'Push', st:'DELIVERED', text:body}); S[side].push = {title, body, go}; clearTimeout(pushT[side]); pushT[side] = setTimeout(() => { S[side].push = null; render(); }, 9000); };
+
+function evaluateBlock() {
+  const j = S.job;
+  if (j.stage === 'started' || j.stage === 'done') return;
+  const f = failing();
+  if (f.length && j.stage !== 'blocked') {
+    j.stage = 'blocked'; if (!j.blockedAt) j.blockedAt = Date.now(); j.waitFrom = Date.now(); j.notifiedAt = Date.now(); j.remindedAt = 0; S.p.push = null;
+    const msg = f.length === 1 && f[0] === 'selfie' ? "Rajesh Kumar is with you but his selfie couldn't be verified. Tap to verify in Booking Details." : 'Rajesh Kumar has arrived and is waiting to start. Tap to verify in Booking Details.';
+    const why = f.map(k => k === 'geo' ? (distM() == null ? 'Location check failed: no GPS fix on partner device' : `Location check failed: ${distLabel(distM())} from booking (geofence ${S.cfg.geo} m)`) : (noCam() ? 'Selfie check failed: camera did not capture' : 'Selfie check failed: face did not match profile photo')).join(' · ');
+    log('Partner app', 'Start blocked', why, 'flag');
+    log('System', 'Customer notified', 'Push + in-app sent. SMS fallback queued: "'+msg+'"');
+    const ttl = f.length === 1 && f[0] === 'selfie' ? 'Verify your partner' : 'Rajesh Kumar has arrived';
+    notify(ttl, msg, 'details');
+    S.nlog.push({t:Date.now(), to:'Customer', ch:'In-app', st:'DELIVERED', text:msg}, {t:Date.now(), to:'Customer', ch:'SMS (fallback)', st:'QUEUED', text:msg});
+    push('c', ttl, msg, 'details');
+  } else if (!f.length && j.stage === 'blocked' && canStart()) {
+    j.stage = 'ready';
+    log('Partner app', 'Start unblocked', '"Customer has verified. You can continue to start the job."', 'ok');
+    push('p', 'Customer has verified', 'You can continue to start the job.', 'checks');
+  } else if (!f.length && j.stage === 'blocked' && S.job.selfie === 'pending') {
+    j.stage = 'arrived';
+    log('Partner app', 'Location unblocked', '"Customer has verified your location. Continue with your selfie."', 'ok');
+    push('p', 'Customer has verified', 'Your location is confirmed. Continue with your selfie.', 'checks');
+  } else if (!f.length && canStart() && j.stage !== 'ready') j.stage = 'ready';
+}
+
+function confirmPartner(kind) {
+  const j = S.job, r = R(), m = kind === 'geo' ? distM() : (S.job.geo === 'pass' ? Math.min(distM(), 40) : distM());
+  if (r.cx) { toast('c', 'Kapston support will verify this visit'); return; }
+  if (!j.counted && r.n >= S.cfg.cap) {
+    r.cx = true;
+    log('System', 'Weekly cap breached', `Rajesh Kumar already has ${r.n}/${S.cfg.cap} customer confirmations this week. Moved to CX/PX-only mode; review triggered.`, 'flag');
+    S.c.sheet = null; toast('c', 'Kapston support will verify this visit');
+    push('p', 'Start not allowed yet', 'Reach out to support.', 'checks');
+    return;
+  }
+  const flags = [];
+  if (m > S.cfg.outer) flags.push('dist');
+  if (!j.counted) { r.n++; j.counted = true; S.pairCount++; }
+  if (S.pairCount >= 2) flags.push('pair');
+  if (r.n >= S.cfg.cap) flags.push('cap');
+  const t = Date.now();
+  j[kind] = 'cust'; j[kind + 'By'] = 'Harsh Pradhan (customer)'; j[kind + 'At'] = t; j[kind + 'Src'] = 'customer'; j[kind + 'Dev'] = device(); j[kind + 'M'] = m; j[kind + 'Flags'] = flags;
+  const label = kind === 'geo' ? 'Geo' : 'Selfie';
+  S.live.push({id:'KAP45112', check:label, svc:'Kitchen Cleaning, Chimney Cleaning · Gachibowli', partner:'Rajesh Kumar', customer:'Harsh Pradhan', m, device:device(), at:t, secs:null, flags, live:true});
+  log('Customer app', `Customer override · ${kind === 'geo' ? 'GEO_LOCATION' : 'SELFIE'}`, `Harsh Pradhan confirmed the partner. Device: ${device()}. Partner distance: ${distLabel(m)}.` + (flags.length ? ' Flags: ' + flags.map(f => FLAGN[f]).join(', ') + '.' : ''), flags.length ? 'flag' : 'ok');
+  S.c.sheet = null; S.c.agree = false; S.c.push = null;
+  toast('c', 'Partner confirmed for this booking');
+  evaluateBlock();
+}
+
+function startJob() {
+  const j = S.job;
+  if (S.p.startOtp !== START_OTP) { toast('p', 'Wrong OTP. Ask the customer for the Service Start OTP.'); return; }
+  j.stage = 'started'; j.startedAt = Date.now();
+  const codes = [j.geo === 'cust' && 'CUST_GEO_OVERRIDE', j.selfie === 'cust' && 'CUST_SELFIE_OVERRIDE'].filter(Boolean);
+  if (j.blockedAt) S.live.forEach(o => { if (o.live && o.secs == null) o.secs = Math.round((j.startedAt - j.blockedAt) / 1000); });
+  log('Partner app', 'Job started', `Reason code: ${codes.join(', ') || 'NONE (all checks passed)'}. Overrides end when the job is completed or cancelled.`, 'ok');
+  notify('Your service has started', 'Rajesh Kumar has started Kitchen Cleaning, Chimney Cleaning.', 'details');
+  S.p.scr = 'work'; S.c.tab = 'inprogress'; S.p.push = null;
+}
+
+/* ---------- customer app ---------- */
+const hdr = (title, back, right = '') => `<div class="hd">${back ? `<button class="ib" aria-label="Back" data-a="c-go" data-v="${back}">${ic('back')}</button>` : ''}<h1>${title}</h1>${right}</div>`;
+const helpBtn = side => `<button class="ib" aria-label="Help" data-a="${side}-toast" data-v="Help & Support isn't part of this prototype">${ic('help')}</button>`;
+const nav = (cur) => `<nav class="nav" aria-label="Customer app">${[['home','home','Home'],['bookings','cal','Bookings'],['profile','user','Profile']].map(([k,i,l]) => `<button data-a="c-go" data-v="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i, 22)}${l}</button>`).join('')}</nav>`;
+const statusFor = () => {
+  const j = S.job;
+  return {confirmed:['CONFIRMED','c-green','Service today at 9:00 AM'], arrived:['CONFIRMED','c-green','Partner has arrived'], blocked:['CONFIRMED','c-green','Partner arrived · waiting to start'], ready:['CONFIRMED','c-green','Partner verified · starting soon'], started:['IN PROGRESS','c-blue','Job in progress'], done:['COMPLETED','c-green','Job complete']}[j.stage];
+};
+const waiting = () => S.job.stage === 'blocked';
+const waitBanner = () => waiting() ? `<button class="alert" data-a="c-go" data-v="details">${ic('alert', 22)}<span><b style="display:block;font-size:14.5px">Rajesh Kumar is waiting to start</b><span class="mut" style="color:#8E1C1F">${failing().map(k => k === 'geo' ? geoShort() : selfieShort()).join(' · ')}. Tap to verify.</span></span></button>` : '';
+
+function custScreen() {
+  const c = S.c, j = S.job, st = statusFor();
+  switch (c.scr) {
+  case 'login': return `<div class="hd" style="padding-top:70px"></div><div class="ct" style="padding:24px 18px">
+    <div><div style="font-size:24px;font-weight:800">Welcome to Kapston</div><div class="mut" style="font-size:14px">Log in to continue your Kapston journey.</div></div>
+    <label for="c-phone" class="mut">Mobile number</label><input class="fld" id="c-phone" data-i="c.phone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" value="${esc(c.phone)}">
+    <div style="flex:1"></div><button class="btn" data-a="c-login" ${c.phone.length === 10 ? '' : 'disabled'}>Continue →</button>
+    <div class="mut" style="text-align:center;font-size:12px">By continuing, you agree to our Terms of Service &amp; Privacy Policy</div></div>`;
+  case 'otp': return `${hdr('Verify number', 'login')}<div class="ct" style="padding:24px 18px">
+    <div class="ttl">Enter the OTP sent to +91 ${esc(c.phone)}</div><input class="fld otpf" id="c-otp" data-i="c.otp" inputmode="numeric" maxlength="4" value="${esc(c.otp)}" aria-label="OTP">
+    <div class="mut">Prototype: any 4 digits work.</div><div style="flex:1"></div><button class="btn" data-a="c-otp" ${c.otp.length === 4 ? '' : 'disabled'}>Verify &amp; continue</button></div>`;
+  case 'home': {
+    const unread = S.notifs.filter(n => n.unread).length;
+    return `<div class="hd" style="flex-direction:column;align-items:stretch;gap:14px">
+      <div class="row"><div class="av" style="border:2px solid #fff">HP</div><div style="flex:1"><div style="font-size:14px">Hey <b>Harsh,</b></div><div style="font-size:12px;opacity:.9">123 Maple Street, Gachibowli</div></div>
+      <button class="ib" aria-label="Notifications, ${unread} unread" data-a="c-go" data-v="notifs">${ic('bell')}${unread ? `<span class="badge">${unread}</span>` : ''}</button></div>
+      <div class="row" style="background:#fff;border-radius:12px;padding:0 12px;height:46px;color:#888;font-size:14px">${ic('search', 18)} AC not cooling? Book service now!</div></div>
+      <div class="ct" data-keep id="c-home">${waitBanner()}
+      <div class="sec"><h2>Your booking today</h2></div>
+      <div class="card"><div class="row" style="align-items:flex-start"><div class="ic60">${ic('clean', 28, 1.8)}</div><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="ttl">Kitchen Cleaning, Chimney Cleaning</div><span class="chip ${st[1]}">${st[0]}</span></div><b>₹1051</b></div>
+      <div class="pill">${st[2]}</div><button class="btn2" data-a="c-go" data-v="details">View details</button></div>
+      <div class="sec"><h2>Your Home Sorted</h2></div>
+      <div class="tiles">${[['scis',"Women's Salon"],['scis',"Men's Salon"],['clean','Cleaning'],['bolt','Electrician'],['drop','Plumbing'],['fan','AC Repair']].map(([i,l]) => `<button class="tile" data-a="c-toast" data-v="Booking new services isn't part of this prototype"><span>${ic(i)}</span>${l}</button>`).join('')}</div>
+      </div>${nav('home')}`;
+  }
+  case 'bookings': {
+    const tabOf = {confirmed:'upcoming', arrived:'upcoming', blocked:'upcoming', ready:'upcoming', started:'inprogress', done:'delivered'}[j.stage];
+    const tabs = [['inprogress','In Progress'],['upcoming','Upcoming'],['delivered','Delivered'],['cancelled','Cancelled']];
+    const otpLine = j.stage === 'started' ? `Service Completion OTP: <b>${END_OTP}</b>` : j.stage === 'done' ? 'Paid ₹1,051' : `Service Start OTP: <b>${START_OTP}</b>`;
+    return `${hdr('My Bookings', '', helpBtn('c'))}<div class="tabs" role="group" aria-label="Booking status">${tabs.map(([k,l]) => `<button data-a="c-tab" data-v="${k}" aria-pressed="${c.tab === k}">${l}</button>`).join('')}</div>
+      <div class="ct" data-keep id="c-bk">${waitBanner()}${c.tab === tabOf ? `<div class="card"><div class="row" style="align-items:flex-start"><div class="ic60">${ic('clean', 28, 1.8)}</div><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="ttl">Kitchen Cleaning, Chimney Cleaning</div><span class="chip ${st[1]}">${st[0]}</span></div><b>₹1051</b></div>
+      <div class="pill">${st[2]}</div><div class="otp">${otpLine}</div>
+      <div class="kv"><div><b>Booking ID:</b> KAP45112</div><div><b>Date &amp; Time:</b> Today, 9:00 AM</div><div><b>Partner:</b> Rajesh Kumar</div></div>
+      <div class="row"><button class="btn2" style="flex:1" data-a="c-toast" data-v="Calling Rajesh Kumar…">Call</button><button class="btn" style="flex:1;height:48px" data-a="c-go" data-v="details">View details</button></div></div>`
+      : `<div style="text-align:center;padding:60px 20px;color:#777">${ic('cal', 40, 1.5)}<div class="ttl" style="margin-top:10px;color:#333">No bookings here</div><div class="mut">Bookings in this status will show up here.</div></div>`}</div>`;
+  }
+  case 'details': return j.stage === 'done' ? custDone() : custDetails();
+  case 'notifs': return `${hdr('Notifications', 'home')}<div class="ct" data-keep id="c-nt">${S.notifs.slice().reverse().map((n, i) => `<button class="nt" data-a="c-notif" data-v="${S.notifs.length - 1 - i}"><span class="ic60" style="width:38px;height:38px;border-radius:10px">${ic('bell', 18)}</span><span style="flex:1"><b style="display:block;font-size:14.5px">${esc(n.title)}</b><span class="mut">${esc(n.body)}</span><br><span class="mut" style="font-size:12px">${ago(n.t)}</span></span>${n.unread ? '<span style="width:9px;height:9px;border-radius:50%;background:#CD2729;margin-top:6px"></span>' : ''}</button>`).join('')}</div>`;
+  case 'profile': return `<div class="hd"><div class="av" style="border:2px solid #fff">HP</div><div style="flex:1"><div style="font-size:14px">Hey <b>Harsh,</b></div><div style="font-size:12px;opacity:.9">123 Maple Street, Gachibowli</div></div></div>
+      <div class="ct"><b>Account</b>${[['cal','My Bookings','c-go','bookings'],['pin','Manage Addresses','c-toast',"Addresses aren't part of this prototype"]].map(([i,l,a,v]) => `<button class="li" data-a="${a}" data-v="${v}"><span class="ico">${ic(i, 18)}</span><span style="flex:1">${l}</span>${ic('chev', 18)}</button>`).join('')}
+      <b>Preferences</b><label class="li" style="cursor:pointer"><span class="ico">${ic('bell', 18)}</span><span style="flex:1">Notifications</span><input type="checkbox" id="c-notifon" data-i="c.notifOn" ${c.notifOn ? 'checked' : ''} style="width:22px;height:22px;accent-color:#2DBE5C"></label>
+      <b>Support</b><button class="li" data-a="c-toast" data-v="Help & Support isn't part of this prototype"><span class="ico">${ic('help', 18)}</span><span style="flex:1">Help &amp; Support</span>${ic('chev', 18)}</button>
+      <button class="li" data-a="c-logout"><span class="ico">${ic('logout', 18)}</span><span style="flex:1">Log out</span></button></div>${nav('profile')}`;
+  }
+  return '';
+}
+function optBlock(kind) {
+  const j = S.job, st = j[kind], failed = waiting() && st === 'fail', r = R();
+  const T = kind === 'selfie'
+    ? {btn:"Confirm it's my partner", note:"Use this if the partner's selfie keeps failing but you can see the assigned partner has arrived.", risk:'the job can start without a photo check on who is doing the work. Confirm only if you recognise the partner.', done:"You confirmed it's your partner"}
+    : {btn:'Confirm partner is here', note:"Use this if the partner's location is inaccurate or you asked them to work at a nearby spot.", risk:'the job can start without location proof. Confirm only if the partner is with you.', done:'You confirmed partner is here'};
+  if (st === 'cust') return `<div style="border-top:1px solid #F0F0F0;padding-top:12px"><div class="ok">${ic('check', 22)}<span>${T.done} · ${hhmm(j[kind + 'At'])}<br><span style="font-weight:500;font-size:12px;color:#2F5E3F">Applies to this booking only</span></span></div></div>`;
+  const locked = j.stage === 'started' || j.stage === 'done';
+  return `<div style="border-top:1px solid #F0F0F0;padding-top:12px;display:flex;flex-direction:column;gap:8px">
+    <button class="${failed ? 'btn' : 'btn2'}" data-a="c-sheet" data-v="${kind}" ${locked || r.cx ? 'disabled' : ''}>${T.btn}</button>
+    ${failed ? `<div style="font-size:12px;font-weight:700;color:#B01F22">● This check is failing for your partner right now</div>` : ''}
+    ${r.cx ? `<div style="font-size:12px;font-weight:700;color:#7A4A00">Kapston support will verify this visit for you.</div>` : ''}
+    <div class="note">${T.note}</div><div class="risk"><b>Risk:</b> ${T.risk}</div></div>`;
+}
+function custDetails() {
+  const j = S.job, st = statusFor(), c = S.c;
+  const otp = j.stage === 'started' ? `<div class="otp">Service Completion OTP: <b>${END_OTP}</b></div>` : `<div class="otp">Service Start OTP: <b>${START_OTP}</b></div>`;
+  return `${hdr('Details', 'bookings', helpBtn('c'))}<div class="ct" data-keep id="c-det">${waitBanner()}
+    <div class="card"><div class="row" style="align-items:flex-start"><div class="ic60">${ic('clean', 28, 1.8)}</div><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="ttl">Kitchen Cleaning, Chimney Cleaning</div><span class="chip ${st[1]}">${st[0]}</span></div><b>₹1051</b></div>
+    <div style="height:1px;background:#F0F0F0"></div><div class="pill">${st[2]}</div>${otp}
+    <div class="kv"><div><b>Booking ID:</b> KAP45112</div><div><b>Date &amp; Time:</b> Today, 9:00 AM</div><div><b>Address:</b> 123 Maple Street, Gachibowli, Hyderabad</div></div></div>
+    <div class="card" id="verify" style="${c.hi ? 'box-shadow:0 0 0 3px #CD2729,0 6px 22px rgba(0,0,0,.06)' : ''}">
+      <div><div class="ttl" style="font-size:17px">Verify your partner</div><div class="mut">Your partner can't start? Confirm here only if they're with you.</div></div>
+      <div class="row" style="background:#FAFAFA;border-radius:14px;padding:10px"><div class="av">RK</div><div style="flex:1"><b>Rajesh Kumar</b><div class="mut" style="font-size:12px">Assigned partner · ★ 4.8 · 5 yrs exp.</div></div>
+      <button class="ib" style="background:#FCE9EB;color:#CD2729" aria-label="Call Rajesh Kumar" data-a="c-toast" data-v="Calling Rajesh Kumar…">${ic('phone', 18)}</button></div>
+      ${optBlock('geo')}${optBlock('selfie')}</div>
+    <div class="card" style="font-size:14.5px;color:#555"><div class="row sp"><span>Kitchen Cleaning</span><span><s style="color:#999">₹998</s> ₹913</span></div><div class="row sp"><span>Chimney Cleaning</span><span>₹69</span></div>
+    <div class="row sp"><span>Taxes and fee</span><span>₹69</span></div><div style="height:1px;background:#F0F0F0"></div><div class="row sp" style="color:#1A1A1A;font-weight:700"><span>Total amount</span><span>₹1,051</span></div></div>
+    <button class="btn2" data-a="c-toast" data-v="Cancelling isn't part of this prototype" ${j.stage === 'started' ? 'disabled' : ''}>Booking cancel</button></div>`;
+}
+function custDone() {
+  const j = S.job;
+  return `${hdr('Booking Details', 'bookings', helpBtn('c'))}<div class="ct" data-keep id="c-done"><div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0">
+    <div style="width:52px;height:52px;border-radius:50%;background:#2DBE5C;color:#fff;display:grid;place-items:center">${ic('check', 30, 2.5)}</div><div style="font-size:22px;font-weight:800">Job complete</div><div class="mut">Thanks for choosing Kapston</div>
+</div>
+    <div class="card"><b>Booking details</b><div class="kv"><div><b>Booking ID:</b> KAP45112</div><div><b>Started:</b> ${hhmm(j.startedAt)} · <b>Ended:</b> ${hhmm(j.doneAt)}</div>
+    <div><b>Start verification:</b> ${[j.selfie === 'cust' && 'selfie confirmed by you', j.geo === 'cust' && 'location confirmed by you'].filter(Boolean).join(', ') || 'checks passed'}</div></div><div class="row sp" style="font-weight:700"><span>Total amount</span><span>₹1,051</span></div></div></div>`;
+}
+function custOverlays() {
+  const c = S.c; let h = '';
+  if (c.push && c.notifOn) h += `<button class="push${an('cpush'+c.push.title)}" data-a="c-push">${pushHead('Kapston')}<b style="font-size:14.5px">${esc(c.push.title)}</b><span style="font-size:13px;color:#333">${esc(c.push.body)}</span></button>`;
+  if (c.sheet === 'selfie' || c.sheet === 'geo') {
+    const g = c.sheet === 'geo', far = g && distM() != null && distM() > S.cfg.outer;
+    h += `<div class="ov" role="dialog" aria-modal="true" aria-label="Confirm partner"><button class="x" aria-label="Close" data-a="c-close">${ic('x', 26)}</button><div class="sheet${an('csheet'+c.sheet)}">
+      <div><div style="font-size:20px;font-weight:800">${g ? 'Is your partner here with you?' : 'Is this your partner?'}</div><div class="mut">Booking KAP45112 · applies to this booking only</div></div>
+      <div class="row" style="background:#FCE9EB;border-radius:16px;padding:12px"><div class="av" style="width:64px;height:64px;font-size:20px;border-radius:14px">RK</div><div><b style="font-size:17px">Rajesh Kumar</b><div class="mut">Partner assigned in the app</div><div style="font-size:12px;color:#157A3C;font-weight:700">Background verified</div></div></div>
+      ${far ? `<div class="alert" style="font-size:13px;color:#8E1C1F">Rajesh's phone shows him ${distLabel(distM())} away. Kapston will review this confirmation.</div>` : ''}
+      <div class="risk"><b>Risk:</b> ${g ? 'the job can start without location proof. Confirm only if the partner is with you.' : 'the job can start without a photo check on who is doing the work. Confirm only if you recognise the partner.'}</div>
+      <label class="chk" for="c-agree"><input type="checkbox" id="c-agree" data-i="c.agree" ${c.agree ? 'checked' : ''}><span>${g ? 'I confirm Rajesh Kumar is at my location to start the job.' : 'I confirm the person who arrived is Rajesh Kumar, the partner assigned in the app.'}</span></label>
+      <button class="btn" data-a="c-confirm" ${c.agree ? '' : 'disabled'}>Yes, confirm partner</button><button class="lnk" data-a="c-close">Not now</button></div></div>`;
+  }
+  if (c.sheet === 'rate') h += `<div class="ov" role="dialog" aria-modal="true" aria-label="Rate your experience"><button class="x" aria-label="Close" data-a="c-close">${ic('x', 26)}</button><div class="sheet${an('crate')}">
+      <div style="text-align:center;font-size:12px;font-weight:800;color:#CD2729">KAPSTON SURVEY</div><div class="ttl" style="text-align:center">How was your experience?</div>
+      <div class="scale" role="group" aria-label="Score 1 to 10">${Array.from({length:10}, (_, i) => `<button data-a="c-score" data-v="${i+1}" aria-pressed="${c.rating === i+1}">${i+1}</button>`).join('')}</div>
+      <button class="btn" data-a="c-rate" ${c.rating ? '' : 'disabled'}>Submit</button><button class="lnk" data-a="c-close">Cancel</button></div></div>`;
+  if (c.toast) h += `<div class="toast" role="status">${esc(c.toast)}</div>`;
+  return h;
+}
+const pushHead = app => `<span class="row" style="gap:8px;width:100%"><span class="k">K</span><span style="flex:1;font-size:12.5px;color:#555;font-weight:600">${app}</span><span style="font-size:12px;color:#777">now</span></span>`;
+
+/* ---------- partner app ---------- */
+const phdr = (title, back, right = '') => `<div class="hd">${back ? `<button class="ib" aria-label="Back" data-a="p-go" data-v="${back}">${ic('back')}</button>` : ''}<h1>${title}</h1>${right}</div>`;
+function partScreen() {
+  const p = S.p, j = S.job, r = R();
+  switch (p.scr) {
+  case 'login': return `<div class="hd" style="padding-top:70px"></div><div class="ct" style="padding:24px 18px">
+    <div><div style="font-size:24px;font-weight:800;line-height:1.2">Welcome to Kapston Partner</div><div class="mut" style="font-size:14px">Securely log in to manage your Kapston Partner account.</div></div>
+    <label for="p-phone" class="mut">Mobile number</label><input class="fld" id="p-phone" data-i="p.phone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" value="${esc(p.phone)}">
+    <div style="flex:1"></div><button class="btn" data-a="p-login" ${p.phone.length === 10 ? '' : 'disabled'}>Continue →</button></div>`;
+  case 'otp': return `${phdr('Verify number', 'login')}<div class="ct" style="padding:24px 18px"><div class="ttl">Enter the OTP sent to +91 ${esc(p.phone)}</div>
+    <input class="fld otpf" id="p-otp" data-i="p.otp" inputmode="numeric" maxlength="4" value="${esc(p.otp)}" aria-label="OTP"><div class="mut">Prototype: any 4 digits work.</div><div style="flex:1"></div>
+    <button class="btn" data-a="p-otp" ${p.otp.length === 4 ? '' : 'disabled'}>Verify &amp; continue</button></div>`;
+  case 'home': {
+    const chip = {confirmed:['₹1051','c-green'], arrived:['Checking','c-amber'], blocked:['Waiting','c-red'], ready:['Ready','c-green'], started:['In progress','c-blue'], done:['Done','c-grey']}[j.stage];
+    return `<div class="hd" style="flex-direction:column;align-items:stretch;gap:14px"><div class="row"><div class="av" style="border:2px solid #fff">${p.selfieImg ? `<img src="${p.selfieImg}" alt="">` : 'RK'}</div><div style="flex:1"><div style="font-size:14px">Hey</div><b style="font-size:17px">Rajesh Kumar,</b></div>
+      <button class="ib" aria-label="Notifications" data-a="p-toast" data-v="No new notifications">${ic('bell')}</button></div>
+      <div class="row sp"><span style="background:rgba(255,255,255,.2);border-radius:10px;padding:8px 12px;font-weight:700;font-size:13.5px">★ Gold Tier</span><span style="background:rgba(255,255,255,.2);border-radius:10px;padding:8px 12px;font-weight:700;font-size:13.5px">₹${j.stage === 'done' ? '3,501' : '2,450'}</span></div></div>
+      <div class="ct" data-keep id="p-home">${r.cx ? `<div class="alert" style="font-size:13px"><span style="color:#B01F22">${ic('shield', 22)}</span><span><b>CX/PX-only mode</b><br><span class="mut">Customer confirmation is off for you this week. If a start check fails, support will verify.</span></span></div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="stat"><div>Ratings</div><div>4.5</div></div><div class="stat"><div>Availability</div><div>94%</div></div></div>
+      <div class="sec"><h2>Day Schedule</h2><span class="mut">Today</span></div>
+      <button class="card" style="border:0;text-align:left;color:#1A1A1A" data-a="p-go" data-v="job"><span class="row sp" style="align-items:flex-start"><span class="ttl">Kitchen Cleaning, Chimney Cleaning</span><span class="chip ${chip[1]}" style="font-size:13px">${chip[0]}</span></span>
+      <span class="mut">09:00 AM · 2h · Harsh Pradhan</span><span class="mut">123 Maple Street, Gachibowli</span><span class="lnk" style="padding:0">Open job →</span></button>
+      <button class="card" style="border:0;text-align:left;color:#1A1A1A" data-a="p-toast" data-v="Only today's first job is part of this prototype"><span class="row sp"><span class="ttl">Washing Machine Service</span><span class="chip c-green" style="font-size:13px">₹600</span></span><span class="mut">02:00 PM · 1h · Gachibowli</span></button></div>`;
+  }
+  case 'job': {
+    const cta = {confirmed:['p-arrive',"I've arrived · Start Job"], arrived:['p-resume','Continue start checks'], blocked:['p-go:checks','See start checks'], ready:['p-go:checks','Enter start OTP'], started:['p-go:work','Continue job'], done:['p-noop','Job completed']}[j.stage];
+    const [a, v] = cta[0].split(':');
+    return `${phdr('Job Details', '')}<div class="ct" data-keep id="p-job"><div class="card"><div class="row" style="align-items:flex-start"><div class="ic60">${ic('clean', 28, 1.8)}</div><div style="flex:1"><div class="ttl">Kitchen Cleaning, Chimney Cleaning</div><div class="mut">KAP45112 · Today 09:00 AM · 2h</div></div></div></div>
+      <div class="card"><b>Customer</b><div class="row"><div class="av">HP</div><div style="flex:1"><b>Harsh Pradhan</b><div class="mut">123 Maple Street, Gachibowli, Hyderabad</div></div><button class="ib" style="background:#FCE9EB;color:#CD2729" aria-label="Call customer" data-a="p-toast" data-v="Calling Harsh Pradhan…">${ic('phone', 18)}</button></div></div>
+      <div class="card" style="font-size:14px;color:#555"><b style="color:#1A1A1A">Services</b><div class="row sp"><span>Kitchen Cleaning</span><span>₹913</span></div><div class="row sp"><span>Chimney Cleaning</span><span>₹69</span></div><div class="row sp" style="color:#1A1A1A;font-weight:700"><span>You collect</span><span>₹1,051 (prepaid)</span></div></div>
+      <div class="card"><b>Before you start</b><div class="note">Kapston checks your location first, then your selfie. If a check fails, the customer can confirm you from their app.</div></div>
+      <button class="btn" data-a="${a}" ${v ? `data-v="${v}"` : ''} ${j.stage === 'done' ? 'disabled' : ''}>${cta[1]}</button></div>`;
+  }
+  case 'selfie': {
+    if (j.selfie === 'cust') return `${phdr('Selfie check', 'checks')}<div class="ct"><div class="ok">${ic('check', 22)}<span>Harsh Pradhan confirmed it's you. Selfie skipped.</span></div><button class="btn" data-a="p-finish">Continue</button></div>`;
+    const ss = p.selfieState;
+    const body = ss === 'verifying' ? `<div class="spin"></div><div class="ttl" style="text-align:center">${noCam() ? 'Opening camera…' : 'Matching with your profile photo…'}</div>`
+      : ss === 'pass' ? `<div class="ok">${ic('check', 22)}<span>Face matched. Selfie check passed.</span></div><button class="btn" data-a="p-finish">Continue</button>`
+      : ss === 'fail' ? `<div class="alert" style="font-size:13.5px"><span style="color:#B01F22">${ic('alert', 22)}</span><span><b>${selfieWhyLong()}</b><br><span class="mut">Try ${p.tries} of 3. ${noCam() ? "The camera isn't responding on this device." : 'Face the light and remove caps or masks.'}</span></span></div>
+          ${p.tries < 3 ? `<button class="btn2" data-a="p-cam-open">Retake selfie</button>` : ''}<button class="btn" data-a="p-finish">Continue</button>`
+      : `<button class="btn" data-a="p-cam-open" style="display:flex;align-items:center;justify-content:center;gap:8px">${ic('cam')} Open camera</button>`;
+    return `${phdr('Selfie check', 'checks')}<div class="ct"><div class="note" style="text-align:center">Take a clear selfie so the customer knows the right partner has arrived.</div>
+      <div class="cam">${p.selfieImg ? `<img src="${p.selfieImg}" alt="Your selfie">` : ss === 'fail' && noCam() ? `<span style="text-align:center;font-size:13px;padding:20px">${ic('cam', 40, 1.5)}<br>No image captured</span>` : ic('user', 90, 1.2)}</div>
+      <input type="file" id="p-file" accept="image/*" capture="user" hidden>${body}</div>`;
+  }
+  case 'loc': {
+    if (j.geo === 'cust') return `${phdr('Location check', 'job')}<div class="ct"><div class="ok">${ic('check', 22)}<span>Harsh Pradhan confirmed you're at the location. Location check skipped.</span></div><button class="btn" data-a="p-after-geo">Continue to selfie check</button></div>`;
+    const m = distM(), gs = p.geoState, scaleMax = Math.max(1600, S.cfg.outer * 1.3), pr = 124, sc = x => pr * Math.sqrt(Math.min(x, scaleMax) / scaleMax), gr = Math.max(10, sc(S.cfg.geo)), or = sc(S.cfg.outer), pd = m == null ? 0 : Math.min(pr - 8, sc(m)), px = (pd * .72).toFixed(1), py = (pd * .69).toFixed(1);
+    return `${phdr('Location check', 'job')}<div class="ct"><div class="card" style="align-items:center">
+      <svg width="280" height="280" viewBox="-140 -140 280 280" role="img" aria-label="Your position relative to the booking address"><circle r="${or}" fill="none" stroke="#E7A4A6" stroke-dasharray="4 4"/><circle r="${gr}" fill="#DDF5E4" stroke="#2DBE5C"/>
+      <circle r="6" fill="#CD2729"/><text y="-14" text-anchor="middle" font-size="11.5" font-weight="700" fill="#555">Booking</text><text y="${-or - 4}" text-anchor="middle" font-size="10" fill="#B01F22">1 km</text>
+      ${gs === 'idle' || m == null ? '' : `<line x1="0" y1="0" x2="${px}" y2="${py}" stroke="#888" stroke-dasharray="3 3"/><circle cx="${px}" cy="${py}" r="8" fill="#1F6FEB" stroke="#fff" stroke-width="3"/><text x="${px}" y="${+py + 22}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1A1A1A">You · ${distLabel(m)}</text>`}</svg>
+      <div class="mut">Green zone: ${S.cfg.geo} m geofence around the booking address</div></div>
+      ${gs === 'idle' ? `<button class="btn" data-a="p-geo">${ic('loc')} Check my location</button>`
+        : gs === 'checking' ? `<div class="spin"></div><div class="ttl" style="text-align:center">Getting your GPS location…</div>`
+        : `<div class="${gs === 'pass' ? 'ok' : 'alert'}" style="font-size:13.5px">${gs === 'pass' ? ic('check', 22) + `<span>You're inside the geofence (${distLabel(m)}).</span>` : `<span style="color:#B01F22">${ic('alert', 22)}</span><span><b>${m == null ? "Couldn't get your location" : `You're ${distLabel(m)} from the booking location`}</b><br><span class="mut">${m == null ? "GPS isn't responding on this device. If you're at the address, the customer can confirm you." : `You must be within ${S.cfg.geo} m to start.`}</span></span>`}</div>
+          <button class="btn" data-a="p-after-geo">Continue</button>`}</div>`;
+  }
+  case 'checks': {
+    const rows = [['geo','Location check'],['selfie','Selfie check']].map(([k, l]) => {
+      const st = j[k];
+      const map = {pass:['Passed','c-green'], fail:['Failed','c-red'], cust:['Verified by customer','c-blue'], pending:['Not done','c-grey']}[st];
+      const sub = st === 'fail' ? (k === 'geo' ? geoWhyLong() : selfieWhyLong()) : st === 'cust' ? `Skipped: customer confirmed at ${hhmm(j[k + 'At'])}` : st === 'pass' ? (k === 'geo' ? 'Inside geofence' : 'Matched profile photo') : (k === 'selfie' ? 'Runs after the location check' : '');
+      return `<div class="ckrow"><span class="ic60" style="width:40px;height:40px;border-radius:10px">${ic(k === 'geo' ? 'loc' : 'cam', 20)}</span><span style="flex:1"><b style="font-size:14.5px">${l}</b><br><span class="mut" style="font-size:12px">${sub}</span></span><span class="chip ${map[1]}" style="align-self:center">${map[0]}</span></div>`;
+    }).join('');
+    const wait = j.waitFrom ? Math.round((Date.now() - j.waitFrom) / 1000) : 0;
+    let body = '';
+    if (j.stage === 'blocked') body = `<div class="alert" style="flex-direction:column;gap:6px"><b style="color:#8E1C1F">Start not allowed yet. Reach out to support.</b>
+        <span class="note">${R().cx ? 'You are in CX/PX-only mode this week. Escalate so support can verify the visit.' : 'We asked Harsh Pradhan to verify you in their app. You can also call them.'}</span>
+        <span class="mut" style="font-size:12px">Waiting ${mmss(wait)} · Push sent ${hhmm(j.notifiedAt)}${j.remindedAt ? ` · Reminder sent ${hhmm(j.remindedAt)}` : ` · Reminder at ${mmss(S.cfg.remind)}`}</span></div>
+        ${j.escalated ? `<div class="ok" style="background:#EBF0F6;color:#2F5B9A">${ic('shield', 22)}<span>Escalated to CX/PX · ${j.ticket}<br><span style="font-weight:500;font-size:12px">An agent will call the customer and verify.</span></span></div>` : ''}
+        <div class="row"><button class="btn" style="flex:1" data-a="p-toast" data-v="Calling Harsh Pradhan…">Call customer</button><button class="btn2" style="flex:1;height:50px" data-a="p-escalate" ${j.escalated ? 'disabled' : ''}>${j.escalated ? 'Escalated' : 'Escalate to CX/PX'}</button></div>`;
+    else if (j.stage === 'arrived' && j.selfie === 'pending' && j.geo !== 'pending') body = `${j.geo === 'cust' ? `<div class="ok">${ic('check', 22)}<span>Customer has verified your location. Continue with your selfie.</span></div>` : `<div class="ok">${ic('check', 22)}<span>You're inside the geofence.</span></div>`}<button class="btn" data-a="p-go" data-v="selfie">Continue to selfie check</button>`;
+    else if (j.stage === 'ready') body = `${(j.selfie === 'cust' || j.geo === 'cust') ? `<div class="ok">${ic('check', 22)}<span>Customer has verified. You can continue to start the job.</span></div>` : `<div class="ok">${ic('check', 22)}<span>All checks passed.</span></div>`}
+        <div class="card"><label for="p-sotp" class="ttl" style="font-size:15px">Enter Service Start OTP</label><input class="fld otpf" id="p-sotp" data-i="p.startOtp" inputmode="numeric" maxlength="4" value="${esc(p.startOtp)}" placeholder="····">
+        <div class="mut" style="font-size:12px">Ask Harsh for the OTP shown in their booking (prototype: ${START_OTP}).</div><button class="btn" data-a="p-start" ${p.startOtp.length === 4 ? '' : 'disabled'}>Start Job</button></div>`;
+    return `${phdr('Start Job', 'job')}<div class="ct" data-keep id="p-ck"><div class="card" style="gap:4px"><b>Kitchen Cleaning, Chimney Cleaning</b><span class="mut">KAP45112 · Harsh Pradhan · 123 Maple Street</span></div>
+      <div class="card" style="padding:4px 16px">${rows}</div>${body}</div>`;
+  }
+  case 'work': {
+    const el = j.startedAt ? Math.round((Date.now() - j.startedAt) / 1000) : 0, items = ['Before photos uploaded', 'Kitchen deep clean', 'Chimney degreased', 'After photos uploaded'];
+    return `${phdr('Job in progress', 'job')}<div class="ct" data-keep id="p-wk"><div class="card" style="align-items:center;text-align:center"><div class="mut">Time on job</div><div style="font-size:34px;font-weight:800">${mmss(el)}</div><div class="mut">Started ${hhmm(j.startedAt)} · ${[j.selfie === 'cust' && 'selfie', j.geo === 'cust' && 'location'].filter(Boolean).join(' + ') ? 'verified by customer: ' + [j.selfie === 'cust' && 'selfie', j.geo === 'cust' && 'location'].filter(Boolean).join(' + ') : 'all checks passed'}</div></div>
+      <div class="card"><b>Checklist</b>${items.map((t, i) => `<label class="todo" for="p-todo${i}"><input type="checkbox" id="p-todo${i}" data-i="p.todo.${i}" ${p.todo[i] ? 'checked' : ''}>${t}</label>`).join('')}</div>
+      <button class="btn" data-a="p-endsheet">Complete job</button></div>`;
+  }
+  case 'done': return `${phdr('Job completed', '')}<div class="ct" style="align-items:center;text-align:center;justify-content:center"><div style="width:64px;height:64px;border-radius:50%;background:#2DBE5C;color:#fff;display:grid;place-items:center">${ic('check', 36, 2.5)}</div>
+      <div style="font-size:22px;font-weight:800">Job completed</div><div class="mut">Booking KAP45112 is closed. Customer confirmations for this booking have ended.</div><button class="btn2" data-a="p-go" data-v="job">View job details</button></div>`;
+  }
+  return '';
+}
+function partOverlays() {
+  const p = S.p; let h = '';
+  if (p.cam) {
+    const live = p.cam === 'live';
+    h += `<div class="camov" role="dialog" aria-modal="true" aria-label="Selfie camera"><div class="row sp" style="padding:46px 16px 10px"><button class="ib" aria-label="Close camera" data-a="p-cam-close">${ic('x', 22)}</button><b>Selfie check</b><span style="width:40px"></span></div>
+      <div class="vf">${live ? (camStream ? '<video id="p-video" autoplay playsinline muted></video>' : `<img src="${camSample || (camSample = samplePhoto())}" alt="Camera preview">`) : ''}
+      ${live ? '<div class="oval"></div><div style="position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:13.5px;z-index:2">Fit your face inside the oval</div>' : ''}
+      ${p.cam === 'starting' ? '<div class="msg"><div class="spin"></div><span>Starting camera…</span></div>' : ''}
+      ${p.cam === 'error' ? `<div class="msg"><span style="width:64px;height:64px;border-radius:50%;background:#3A1517;color:#FF8A8D;display:grid;place-items:center">${ic('cam', 32, 1.6)}</span><b style="font-size:18px">Camera isn't responding</b><span style="font-size:13.5px;color:#C9C9CF">Your phone's camera didn't return an image (try ${p.tries} of 3). If you're at the address, the customer can confirm it's you.</span></div>` : ''}</div>
+      <div class="bar">${live ? '<button class="shut" aria-label="Take selfie" data-a="p-shutter"></button>' : p.cam === 'error' ? `${p.tries < 3 ? '<button class="btn2" style="width:auto;padding:0 22px;background:transparent;color:#fff;border-color:#fff" data-a="p-cam-open">Try again</button>' : ''}<button class="btn" style="width:auto;padding:0 22px" data-a="p-cam-close">Close</button>` : '<span style="height:72px"></span>'}</div></div>`;
+  }
+  if (p.push) h += `<button class="push${an('ppush'+p.push.title)}" data-a="p-push">${pushHead('Kapston Partner')}<b style="font-size:14.5px">${esc(p.push.title)}</b><span style="font-size:13px;color:#333">${esc(p.push.body)}</span></button>`;
+  if (p.endSheet) h += `<div class="ov" role="dialog" aria-modal="true" aria-label="Complete job"><button class="x" aria-label="Close" data-a="p-endclose">${ic('x', 26)}</button><div class="sheet${an('pend')}">
+    <div style="font-size:20px;font-weight:800">Enter Service Completion OTP</div><div class="mut">Ask Harsh for the completion OTP in their booking (prototype: ${END_OTP}).</div>
+    <input class="fld otpf" id="p-eotp" data-i="p.endOtp" inputmode="numeric" maxlength="4" value="${esc(p.endOtp)}" aria-label="Completion OTP"><button class="btn" data-a="p-complete" ${p.endOtp.length === 4 ? '' : 'disabled'}>Complete job</button></div></div>`;
+  if (p.toast) h += `<div class="toast" role="status" style="bottom:30px">${esc(p.toast)}</div>`;
+  return h;
+}
+
+/* ---------- admin ---------- */
+const FLAGN = {dist:'Beyond outer radius', cap:'Weekly cap reached', pair:'Repeat pair'};
+const dt = t => t ? new Date(t).toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}).replace(/ /g, '-') + ', ' + hhmm(t).toUpperCase() : '-';
+const jobStatus = () => ({confirmed:['CONFIRMED','p-b'], arrived:['PARTNER REACHED','p-y'], blocked:['START BLOCKED','p-r'], ready:['START ALLOWED','p-y'], started:['INPROGRESS','p-b'], done:['COMPLETED','p-g']}[S.job.stage]);
+const F = (l, v, cls = '', nw = false) => `<div><label>${l}${nw ? '<span class="nw">NEW</span>' : ''}</label><p class="${cls}">${v}</p></div>`;
+function ovBlock(kind) {
+  const j = S.job, o = j[kind] === 'cust', by = j[kind + 'By'], src = j[kind + 'Src'];
+  const title = kind === 'geo' ? 'Geo Fetching Override Details' : 'Selfie Check Override Details';
+  const flags = j[kind + 'Flags'] || [], k = 'KAP45112·' + kind, rv = S.adm.reviewed[k];
+  return `<div class="blk"><h4>${title}${kind === 'selfie' ? '<span class="nw">NEW</span>' : ''}</h4><div class="agrid">
+    ${F('Override By', o ? esc(by) : '-')}${F('Override Date &amp; Time', o ? dt(j[kind + 'At']) : '-')}${F('Override Comment', o ? (src === 'customer' ? (kind === 'geo' ? 'Customer confirmed partner is at location' : 'Customer confirmed it is the assigned partner') : 'Verified by CX/PX on call') : '-')}
+    ${F('Override Source', o ? (src === 'customer' ? '<span class="pill2 p-b">Customer app</span>' : '<span class="pill2 p-n">CX/PX admin</span>') : '-', '', true)}
+    ${F('Customer Device', o && src === 'customer' ? esc(j[kind + 'Dev']) : '-', '', true)}
+    ${F('Partner Distance at Override', o ? esc(distLabel(j[kind + 'M'])) : '-', o && j[kind + 'M'] != null && j[kind + 'M'] > S.cfg.outer ? 'red' : '', true)}
+    ${F('Reason Code', o ? (src === 'customer' ? `CUST_${kind === 'geo' ? 'GEO' : 'SELFIE'}_OVERRIDE` : `CX_${kind === 'geo' ? 'GEO' : 'SELFIE'}_OVERRIDE`) : '-', '', true)}
+    ${F('Review', o ? (flags.length ? (rv ? '<span class="pill2 p-g">Reviewed</span>' : '<span class="pill2 p-r">Flagged</span>') + ` <button class="lnk2" data-a="a-review" data-v="${k}">${rv ? 'Undo' : 'Mark reviewed'}</button>` : '<span class="pill2 p-n">Not flagged</span>') : '-', '', true)}</div>
+    ${o && flags.length ? `<div class="flagbox">${flags.map(f => FLAGN[f]).join(' · ')}: ${flags.map(f => ({dist:'confirmed while the partner was beyond the outer flag radius', cap:'partner has reached the weekly override cap', pair:'repeat overrides for this partner and customer'}[f])).join('; ')}.</div>` : ''}</div>`;
+}
+function checkStatus(kind) {
+  const st = S.job[kind];
+  if (st === 'pending') return '<span class="pill2 p-n">Not run</span>';
+  if (st === 'pass') return '<span class="pill2 p-g">Passed</span>';
+  if (st === 'cust') return `<span class="pill2 p-b">Verified by ${S.job[kind + 'Src'] === 'customer' ? 'customer' : 'CX/PX'}</span>`;
+  return `<span class="pill2 p-r">Failed</span> <span style="font-size:13px;color:#6B7280">${kind === 'geo' ? (distM() == null ? 'No GPS fix (device issue)' : distLabel(distM()) + ' away') : (noCam() ? 'Camera not capturing (device issue)' : 'Face mismatch')}</span>`;
+}
+function adminHTML() {
+  const j = S.job, a = S.adm, js = jobStatus();
+  const side = `<aside class="asb"><div class="lg"><b>Kapston Super Admin</b><small>MARKETPLACE PANEL</small></div><nav aria-label="Admin">
+    <button data-a="a-toast">${ic('home', 18, 1.7)}Dashboard</button><button data-a="a-toast">${ic('user', 18, 1.7)}Partner</button><button data-a="a-toast">${ic('user', 18, 1.7)}Customer</button>
+    <button class="grp" data-a="a-page" data-v="list">${ic('cal', 18, 1.7)}Bookings</button><button class="sub ${a.page === 'list' || a.page === 'detail' ? 'on' : ''}" data-a="a-page" data-v="list">All Bookings</button><button class="sub" data-a="a-toast">Refund Approval</button></nav></aside>`;
+  const top = `<div class="atop"><span style="color:#6B7280">${ic('bell', 18, 1.7)}</span><span class="u"><i>A</i><span><b style="font-weight:600">Ops Admin</b><br><span style="color:#6B7280;font-size:12px">ops@kapston.in</span></span></span></div>`;
+  let pg;
+  if (a.page === 'list') {
+    const rows = [
+      ['KAP45112', 'Harsh Pradhan', 'Kitchen Cleaning, Chimney Cleaning', 'Rajesh Kumar', 'Hyderabad', 'Today, 9:00 AM', '₹ 1,051', js, (j.selfie === 'cust' || j.geo === 'cust') ? 'Customer override' : ''],
+      ['KAP45098', 'Sample customer A', 'Bathroom Cleaning', 'Sample partner B', 'Hyderabad', 'Today, 8:30 AM', '₹ 599', ['COMPLETED','p-g'], ''],
+      ['KAP45077', 'Sample customer C', 'AC Maintenance', 'Sample partner D', 'Secunderabad', 'Today, 8:00 AM', '₹ 749', ['INPROGRESS','p-b'], ''],
+      ['KAP45061', 'Sample customer E', 'Electrician', 'Sample partner F', 'Hyderabad', 'Today, 7:30 AM', '₹ 349', ['COMPLETED','p-g'], '']];
+    pg = `<div><h1>All Bookings</h1><div class="sub">Manage all service bookings · first row is live from the prototype, the rest are sample rows</div></div>
+    <div class="acard"><div class="atbl"><table><thead><tr><th>Booking Id</th><th>Customer</th><th>Service</th><th>Partner</th><th>Location</th><th>Time</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${r[0] === 'KAP45112' ? `<button class="lnk2" data-a="a-page" data-v="detail">${r[0]}</button>` : `<span class="red">${r[0]}</span>`}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td style="white-space:nowrap">${r[5]}</td><td style="white-space:nowrap">${r[6]}</td>
+      <td><span class="pill2 ${r[7][1]}">${r[7][0]}</span>${r[8] ? `<br><span class="pill2 p-y" style="margin-top:4px">${r[8]}</span>` : ''}</td><td>${r[0] === 'KAP45112' ? `<button class="abtn" data-a="a-page" data-v="detail">View</button>` : '<button class="abtn" data-a="a-toast">View</button>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  } else {
+    const startLog = S.log.filter(e => e.actor !== 'Prototype');
+    const secs = j.blockedAt && j.startedAt ? Math.round((j.startedAt - j.blockedAt) / 1000) : null;
+    pg = `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between"><div><h1>Booking Detail</h1><div class="sub">Complete information about booking KAP45112</div></div>
+      <button class="abtn" data-a="a-page" data-v="list">&lt; Back to Bookings</button></div>
+    <div class="acard"><h3>Basic Details</h3><div class="agrid">${F('Booking ID', 'KAP45112', 'red')}${F('Customer Name', 'Harsh Pradhan')}${F('Customer ID', 'CST9A21B7E', 'red')}${F('Customer Address', '123 Maple Street, Gachibowli, Hyderabad, Telangana')}${F('Customer Mobile', '+91 - XXXXXXXXXX')}${F('Device Type', esc(device().split(' ·')[0].toUpperCase()))}${F('Job Value', '₹ 1,051', 'grn')}${F('Prepaid Amount', '₹ 1,051', 'grn')}${F('Pending Amount', '₹ 0', 'red')}</div></div>
+    <div class="acard"><h3>Session Details</h3><p class="d">Partner and job information for each session in this booking.</p><div class="agrid">
+      ${F('Partner Name', 'Rajesh Kumar')}${F('Partner Number', '+91 - XXXXXXXXXX')}${F('Partner ID', 'PRT2509HYDR4K', 'red')}${F('Job Status', `<span class="pill2 ${js[1]}">${js[0]}</span>`)}${F('Job Type', 'BOOKING')}${F('Service Booking Time', 'Today, 9:00 AM')}
+      ${F('Service Start OTP', 'XXXX')}${F('Service Start Time', dt(j.startedAt))}${F('Service Completion OTP', 'XXXX')}${F('Service End Time', dt(j.doneAt))}${F('Partner Current Location', distM() == null && j.geo !== 'pending' ? 'Not available (no GPS fix)' : 'Partner Location')}${F('Partner Reached Date &amp; Time', dt(j.arrivedAt))}</div>
+      <div class="blk"><h4>Start Checks<span class="nw">NEW</span></h4><div class="agrid">${F('Location Check', checkStatus('geo'))}${F('Selfie Check', checkStatus('selfie'))}${F('Start Blocked At', dt(j.blockedAt))}${F('Customer Notified At', dt(j.notifiedAt))}${F('Reminder Sent At', dt(j.remindedAt))}${F('Block → Start Time', secs == null ? '-' : secs + ' s', secs != null && secs < 60 ? 'grn' : '')}</div></div>
+      ${ovBlock('geo')}${ovBlock('selfie')}</div>
+    <div class="acard"><h3>Start Check &amp; Override Logs<span class="nw">NEW</span></h3><p class="d">Every start-check event for this booking, oldest first. Entries can't be edited or deleted.</p>
+      <div class="atbl"><table><thead><tr><th>Time Stamp</th><th>Source</th><th>Event</th><th>Details</th></tr></thead><tbody>
+      ${startLog.length ? startLog.map(e => `<tr><td class="mono">${dt(e.t)}<br>${hms(e.t)}</td><td>${e.actor}</td><td style="font-weight:600" class="${e.kind === 'flag' ? 'red' : e.kind === 'ok' ? 'grn' : ''}">${esc(e.title)}</td><td>${esc(e.detail)}</td></tr>`).join('') : '<tr><td colspan="4" class="aempty">No start-check events yet. In the partner app, tap “I\'ve arrived · Start Job”.</td></tr>'}</tbody></table></div></div>
+    <div class="acard"><h3>Notification History</h3><div class="atbl"><table><thead><tr><th>Content</th><th>Channel</th><th>Sent To</th><th>Status</th><th>Time Stamp</th></tr></thead><tbody>
+      ${S.nlog.length ? S.nlog.map(n => `<tr><td>${esc(n.text)}</td><td>${n.ch}</td><td>${n.to}</td><td><span class="pill2 ${n.st === 'QUEUED' ? 'p-y' : 'p-g'}">${n.st}</span></td><td class="mono">${dt(n.t)}</td></tr>`).join('') : '<tr><td colspan="5" class="aempty">No records</td></tr>'}</tbody></table></div></div>
+    <div class="acard"><h3>Uploaded Images</h3><div class="atbl"><table><thead><tr><th>Booking ID</th><th>Session</th><th>Label</th><th>Uploaded By</th><th>Image</th><th>Comments</th></tr></thead><tbody>
+      ${j.selfie === 'pending' ? '<tr><td colspan="6" class="aempty">No records</td></tr>' : `<tr><td class="red">KAP45112</td><td>Session 1</td><td>Partner Selfie</td><td>Partner</td><td>${S.p.selfieImg ? '<span class="red">View Image</span>' : '<span class="pill2 p-r">Not captured</span>'}</td><td>${j.selfie === 'cust' ? `Selfie skipped: verified by ${j.selfieSrc === 'customer' ? 'customer' : 'CX/PX'}` : S.p.selfieImg ? '-' : 'Camera did not return an image (device issue)'}</td></tr>`}</tbody></table></div></div>
+    <div class="acard"><h3>Help/Escalation History (Customer/Partner/System)</h3><div class="atbl"><table><thead><tr><th>Ticket ID</th><th>Status</th><th>Time</th><th>Description</th><th>Action</th></tr></thead><tbody>
+      ${j.escalated ? `<tr><td class="red">${j.ticket}</td><td><span class="pill2 ${j.ticketDone ? 'p-g' : 'p-y'}">${j.ticketDone ? 'RESOLVED' : 'OPEN'}</span></td><td class="mono">${dt(j.escalatedAt)}</td><td>Partner escalated: start blocked (${failing().map(k => k === 'geo' ? 'location' : 'selfie').join(', ') || 'resolved'})</td>
+        <td>${j.ticketDone ? '-' : `<button class="abtn r" data-a="a-verify" ${failing().length ? '' : 'disabled'}>Verify on call &amp; override</button>`}</td></tr>` : '<tr><td colspan="5" class="aempty">No records</td></tr>'}</tbody></table></div></div>`;
+  }
+  return `${side}<div class="amn">${top}<div class="apg">${pg}</div></div>`;
+}
+
+/* ---------- render ---------- */
+let seenPrev = new Set(), seenNow = new Set();
+const an = key => { seenNow.add(key); return seenPrev.has(key) ? '' : ' anim'; };
+const last = {};
+const put = (id, html) => { if (last[id] !== html) { $(id).innerHTML = html; last[id] = html; } };
+function renderLog() {
+  return S.log.length ? S.log.slice().reverse().map(e => `<div class="le k-${e.kind}"><small>${hms(e.t)} · ${e.actor}</small><b>${esc(e.title)}</b>${esc(e.detail)}</div>`).join('') : '<div class="hint" style="border:0">No events yet.</div>';
+}
+let rendering = false;
+function render() {
+  if (rendering) return; rendering = true;
+  try {
+  const act = document.activeElement, aid = act && act.id, sel = act && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
+  const keep = {}; document.querySelectorAll('[data-keep]').forEach(e => { if (e.id) keep[e.id] = e.scrollTop; });
+  $('vt-apps').setAttribute('aria-pressed', S.view === 'apps'); $('vt-admin').setAttribute('aria-pressed', S.view === 'admin');
+  $('apps').hidden = S.view !== 'apps'; $('admin').hidden = S.view !== 'admin';
+  $('sel-selfie').value = S.selfieMatch; $('sel-dist').value = S.dist;
+  if (S.view === 'apps') {
+    seenNow = new Set();
+    put('cust-s', custScreen()); put('cust-o', custOverlays());
+    put('part-s', partScreen()); put('part-o', partOverlays());
+    put('log', renderLog());
+    seenPrev = seenNow;
+  } else put('admin', adminHTML());
+  document.querySelectorAll('[data-keep]').forEach(e => { if (e.id in keep) e.scrollTop = keep[e.id]; });
+  if (aid) { const e = $(aid); if (e && e !== document.activeElement) { e.focus({preventScroll:true}); if (sel && e.setSelectionRange) try { e.setSelectionRange(sel[0], sel[1]); } catch (x) {} } }
+  const pv = $('p-video'); if (pv && camStream && pv.srcObject !== camStream) pv.srcObject = camStream;
+  const pf = $('p-file'); if (pf && !pf.onchange) pf.onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { S.p.selfieImg = r.result; runSelfie(); }; r.readAsDataURL(f); };
+  save();
+  } finally { rendering = false; }
+}
+
+function runSelfie() {
+  S.p.selfieState = 'verifying'; render();
+  setTimeout(() => {
+    S.p.tries++;
+    if (noCam()) { S.p.selfieImg = ''; S.p.selfieState = 'fail'; S.job.selfie = 'fail'; log('Partner app', `Selfie not captured (try ${S.p.tries} of 3)`, 'Camera did not return an image (device issue)', 'flag'); }
+    else if (S.selfieMatch === 'match') { S.p.selfieState = 'pass'; S.job.selfie = 'pass'; log('Partner app', 'Selfie check passed', 'Face matched profile photo', 'ok'); }
+    else { S.p.selfieState = 'fail'; S.job.selfie = 'fail'; log('Partner app', `Selfie check failed (try ${S.p.tries} of 3)`, 'Face did not match profile photo', 'flag'); }
+    render();
+  }, 1300);
+}
+let camStream = null, camSample = '';
+const stopCam = () => { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; };
+const samplePhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'); g.fillStyle = '#3A4150'; g.fillRect(0, 0, 240, 240); g.fillStyle = '#E0B79A'; g.beginPath(); g.arc(120, 100, 52, 0, 7); g.fill(); g.fillStyle = '#C9CED8'; g.beginPath(); g.ellipse(120, 250, 95, 80, 0, 0, 7); g.fill(); g.fillStyle = '#2A2016'; g.beginPath(); g.arc(120, 82, 54, Math.PI, 0); g.fill(); return c.toDataURL('image/jpeg', .8); };
+
+/* ---------- actions ---------- */
+const A = {
+  view: v => { S.view = v; },
+  reset: () => { const keepView = S.view; S = fresh(); S.view = keepView; },
+  skip: () => {
+    const j = S.job;
+    if (j.stage === 'blocked') { j.waitFrom -= 120000; j.notifiedAt -= 120000; tick(true); }
+    else if (j.stage === 'started') j.startedAt -= 120000;
+    else { toast('p', 'Nothing is waiting right now'); }
+  },
+  'c-go': v => { S.c.scr = v; S.c.hi = false; },
+  'c-tab': v => { S.c.tab = v; },
+  'c-toast': v => toast('c', v), 'p-toast': v => toast('p', v),
+  'c-login': () => { S.c.scr = 'otp'; },
+  'c-otp': () => { S.c.scr = 'home'; log('Customer app', 'Customer logged in', 'Harsh Pradhan · +91 ' + S.c.phone); },
+  'c-logout': () => { S.c.scr = 'login'; S.c.otp = ''; },
+  'c-push': () => { const go = S.c.push?.go; S.c.push = null; if (S.c.scr === 'login' || S.c.scr === 'otp') { toast('c', 'Log in to see your booking'); return; } S.c.scr = go || 'details'; S.c.hi = true; S.notifs.forEach(n => n.unread = false); setTimeout(() => { const v = $('verify'); const sc = $('c-det'); if (v && sc) sc.scrollTop = v.offsetTop - 70; }, 30); setTimeout(() => { S.c.hi = false; render(); }, 2200); },
+  'c-notif': v => { const n = S.notifs[+v]; n.unread = false; if (n.go) { S.c.scr = n.go; } },
+  'c-sheet': v => { S.c.sheet = v; S.c.agree = false; },
+  'c-close': () => { S.c.sheet = null; S.c.agree = false; },
+  'c-confirm': () => { if (S.c.agree && S.c.sheet) confirmPartner(S.c.sheet); },
+  'c-rate-open': () => { S.c.sheet = 'rate'; },
+  'c-score': v => { S.c.rating = +v; },
+  'c-rate': () => { S.c.rated = true; S.c.sheet = null; log('Customer app', 'Customer rated the job', `Score ${S.c.rating}/10`); toast('c', 'Thanks for your feedback'); },
+  'p-go': v => { S.p.scr = v; },
+  'p-login': () => { S.p.scr = 'otp'; },
+  'p-otp': () => { S.p.scr = 'home'; log('Partner app', 'Partner logged in', 'Rajesh Kumar · +91 ' + S.p.phone); },
+  'p-arrive': () => { S.job.stage = 'arrived'; S.job.arrivedAt = Date.now(); S.p.scr = 'loc'; log('Partner app', 'Partner tapped “I\'ve arrived”', 'Start checks begin: location, then selfie'); notify('Your partner has arrived', 'Rajesh Kumar has arrived for Kitchen Cleaning, Chimney Cleaning.', 'details'); },
+  'p-sample': () => { S.p.selfieImg = samplePhoto(); runSelfie(); },
+  'p-cam-open': () => {
+    stopCam(); S.p.cam = 'starting'; S.p.selfieState = 'idle'; S.p.selfieImg = '';
+    if (noCam()) { setTimeout(() => { if (S.p.cam !== 'starting') return; S.p.cam = 'error'; S.p.tries++; S.p.selfieState = 'fail'; S.job.selfie = 'fail'; log('Partner app', `Selfie not captured (try ${S.p.tries} of 3)`, 'Camera did not return an image (device issue)', 'flag'); render(); }, 1800); return; }
+    let done = false; const go = st => { if (done || S.p.cam !== 'starting') { if (st) st.getTracks().forEach(t => t.stop()); return; } done = true; camStream = st || null; S.p.cam = 'live'; render(); };
+    try { navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}}).then(go, () => go(null)); } catch (e) { setTimeout(() => go(null), 600); }
+    setTimeout(() => go(null), 1500);
+  },
+  'p-shutter': () => {
+    const v = $('p-video'); let img = '';
+    if (v && camStream && v.videoWidth) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(v, 0, 0); img = c.toDataURL('image/jpeg', .8); }
+    stopCam(); S.p.cam = null; S.p.selfieImg = img || camSample || samplePhoto(); runSelfie();
+  },
+  'p-cam-close': () => { stopCam(); S.p.cam = null; },
+  'p-geo': () => { S.p.geoState = 'checking'; render(); setTimeout(() => { const fail = geoFails(); S.p.geoState = fail ? 'fail' : 'pass'; if (S.job.geo !== 'cust') S.job.geo = fail ? 'fail' : 'pass'; log('Partner app', fail ? 'Location check failed' : 'Location check passed', distM() == null ? 'No GPS fix on partner device (device issue)' : `${distLabel(distM())} from booking · geofence ${S.cfg.geo} m`, fail ? 'flag' : 'ok'); render(); }, 1400); },
+  'p-after-geo': () => { const j = S.job; if (j.geo === 'pending') j.geo = geoFails() ? 'fail' : 'pass'; if (j.geo === 'fail') { evaluateBlock(); S.p.scr = 'checks'; } else S.p.scr = 'selfie'; },
+  'p-resume': () => { const j = S.job; S.p.scr = j.geo === 'pending' ? 'loc' : j.geo === 'fail' ? 'checks' : j.selfie === 'pending' ? 'selfie' : 'checks'; },
+  'p-finish': () => { if (S.job.selfie === 'pending') S.job.selfie = 'fail'; if (S.job.geo === 'pending') S.job.geo = geoFails() ? 'fail' : 'pass'; evaluateBlock(); if (S.job.stage === 'arrived') S.job.stage = 'ready'; S.p.scr = 'checks'; },
+  'p-escalate': () => { const j = S.job; j.escalated = true; j.escalatedAt = Date.now(); j.ticket = 'TKT-' + String(20871 + Math.floor(Math.random() * 90)); log('Partner app', 'Escalated to CX/PX', `${j.ticket} opened · manual verification`, 'flag'); toast('p', 'Escalated · support will call the customer'); },
+  'p-start': () => startJob(), 'p-noop': () => {},
+  'p-push': () => { const go = S.p.push?.go; S.p.push = null; if (go && S.p.scr !== 'login' && S.p.scr !== 'otp') S.p.scr = go; },
+  'p-endsheet': () => { S.p.endSheet = true; },
+  'p-endclose': () => { S.p.endSheet = false; },
+  'p-complete': () => { if (S.p.endOtp !== END_OTP) { toast('p', 'Wrong OTP. Ask the customer for the completion OTP.'); return; } const j = S.job; j.stage = 'done'; j.doneAt = Date.now(); S.p.endSheet = false; S.p.scr = 'done'; S.c.tab = 'delivered';
+    log('Partner app', 'Job completed', 'Completion OTP verified. Customer-confirmation scope for KAP45112 has ended.', 'ok'); 
+    if (S.c.scr !== 'details') push('c', 'Job complete', 'Rajesh Kumar has completed your service.', 'details'); },
+  'a-page': v => { S.adm.page = v; }, 'a-toast': () => {},
+  'a-review': v => { S.adm.reviewed[v] = !S.adm.reviewed[v]; log('Admin', S.adm.reviewed[v] ? 'Override marked reviewed' : 'Review undone', 'ops@kapston.in · ' + v.split('·').join(' · ')); },
+  'a-cx': v => { const p = S.partners[v]; p.cx = !p.cx; log('Admin', p.cx ? 'Partner moved to CX/PX-only' : 'Customer confirmation restored', v, p.cx ? 'flag' : ''); },
+  'a-callcust': () => { log('Admin', 'CX called customer', `${S.job.ticket}: customer reached by phone`); },
+  'a-verify': () => { const j = S.job; failing().forEach(k => { j[k] = 'cust'; j[k + 'At'] = Date.now(); j[k + 'By'] = 'ops@kapston.in'; j[k + 'Src'] = 'admin'; j[k + 'M'] = k === 'geo' ? distM() : null; j[k + 'Flags'] = []; }); j.ticketDone = true; log('Admin', 'CX/PX verified the visit', `${j.ticket}: verified on call, start allowed`, 'ok'); evaluateBlock(); }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const f = A[b.dataset.a]; if (!f) return;
+  e.preventDefault(); f(b.dataset.v, b); render();
+});
+const setPath = (path, val) => { const ks = path.split('.'); let o = S; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = val; };
+const onField = e => {
+  const el = e.target, p = el.dataset && el.dataset.i; if (!p) return;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.inputMode === 'numeric' && typeof v === 'string') { v = v.replace(/\D/g, '').slice(0, +el.maxLength > 0 ? +el.maxLength : 99); if (el.value !== v) el.value = v; }
+  if (p.startsWith('cfg.')) { v = Math.max(+el.min || 1, Math.min(+el.max || 1e5, +v || 0)); if (e.type === 'input') { setPath(p, v); save(); return; } }
+  if (p === 'dist' || p === 'selfieMatch') log('Prototype', 'Scenario changed', p === 'dist' ? `Partner GPS set to ${v === 'nogps' ? 'not capturing' : distLabel(+v)}` : `Selfie set to ${v === 'match' ? 'face matches' : v === 'nocapture' ? 'camera not capturing' : "face doesn't match"}`);
+  setPath(p, v); render();
+};
+document.addEventListener('input', e => { if (e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') onField(e); });
+document.addEventListener('change', e => { const t = e.target; if (t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'number') onField(e); });
+
+function tick(force) {
+  const j = S.job; let dirty = force;
+  if (j.stage === 'blocked') {
+    dirty = true;
+    if (!j.remindedAt && Date.now() - j.waitFrom >= S.cfg.remind * 1000) {
+      j.remindedAt = Date.now();
+      log('System', 'Reminder push sent', `No customer response in ${mmss(S.cfg.remind)}: "Your partner is waiting to start. Tap to verify in Booking Details."`);
+      notify('Your partner is waiting', 'Your partner is waiting to start. Tap to verify in Booking Details.', 'details');
+      push('c', 'Your partner is waiting', 'Your partner is waiting to start. Tap to verify in Booking Details.', 'details');
+    }
+  }
+  if (j.stage === 'started' && S.p.scr === 'work') dirty = true;
+  if (dirty && S.view === 'apps') render();
+}
+setInterval(() => tick(false), 1000);
+render();
+}
+</script>
+</body>
+</html>
