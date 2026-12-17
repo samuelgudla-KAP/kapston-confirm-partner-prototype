@@ -561,7 +561,6 @@ function ovBlock(kind) {
     ${F('Override Source', o ? (src === 'customer' ? '<span class="pill2 p-b">Customer app</span>' : '<span class="pill2 p-n">CX/PX admin</span>') : '-', '', true)}
     ${F('Customer Device', o && src === 'customer' ? esc(j[kind + 'Dev']) : '-', '', true)}
     ${F('Partner Distance at Override', o ? esc(distLabel(j[kind + 'M'])) : '-', o && j[kind + 'M'] != null && j[kind + 'M'] > S.cfg.outer ? 'red' : '', true)}
-    ${F('Reason Code', o ? (src === 'customer' ? `CUST_${kind === 'geo' ? 'GEO' : 'SELFIE'}_OVERRIDE` : `CX_${kind === 'geo' ? 'GEO' : 'SELFIE'}_OVERRIDE`) : '-', '', true)}
     ${F('Review', o ? (flags.length ? (rv ? '<span class="pill2 p-g">Reviewed</span>' : '<span class="pill2 p-r">Flagged</span>') + ` <button class="lnk2" data-a="a-review" data-v="${k}">${rv ? 'Undo' : 'Mark reviewed'}</button>` : '<span class="pill2 p-n">Not flagged</span>') : '-', '', true)}</div>
     ${o && flags.length ? `<div class="flagbox">${flags.map(f => FLAGN[f]).join(' · ')}: ${flags.map(f => ({dist:'confirmed while the partner was beyond the outer flag radius', cap:'partner has reached the weekly override cap', pair:'repeat overrides for this partner and customer'}[f])).join('; ')}.</div>` : ''}</div>`;
 }
